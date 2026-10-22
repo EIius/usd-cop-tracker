@@ -1,0 +1,157 @@
+import json
+import logging
+from datetime import datetime, date
+from pathlib import Path
+from typing import Dict, Any, Tuple, Optional
+import config
+
+logger = logging.getLogger(__name__)
+
+class RateTracker:
+    def __init__(self, state_file: Path = config.STATE_FILE, history_file: Path = config.HISTORY_FILE):
+        self.state_file = Path(state_file)
+        self.history_file = Path(history_file)
+        self.state_file.parent.mkdir(parents=True, exist_ok=True)
+        self.state = self._load_state()
+
+    def _load_state(self) -> Dict[str, Any]:
+        if self.state_file.exists():
+            try:
+                with open(self.state_file, "r", encoding="utf-8") as f:
+                    return json.load(f)
+            except Exception as e:
+                logger.warning(f"Could not load state file: {e}. Starting fresh.")
+        return {}
+
+    def _save_state(self):
+        try:
+            with open(self.state_file, "w", encoding="utf-8") as f:
+                json.dump(self.state, f, indent=2)
+        except Exception as e:
+            logger.error(f"Failed to save state to {self.state_file}: {e}")
+
+    def _append_history(self, record: Dict[str, Any]):
+        try:
+            with open(self.history_file, "a", encoding="utf-8") as f:
+                f.write(json.dumps(record) + "\n")
+        except Exception as e:
+            logger.error(f"Failed to append history to {self.history_file}: {e}")
+
+    def update_and_check(
+        self,
+        current_rate: float,
+        fx_market: Optional[float] = None,
+        spot: Optional[float] = None,
+        official_trm: Optional[float] = None,
+        official_date: Optional[str] = None
+    ) -> Tuple[bool, Dict[str, Any]]:
+        """
+        Processes a newly fetched exchange rate.
+        Returns (should_notify, details_dict).
+        """
+        now = datetime.now()
+        now_iso = now.isoformat()
+        today_str = date.today().isoformat()
+
+        # Check if it's a new day to reset intraday tracking
+        saved_date = self.state.get("date")
+        if saved_date != today_str:
+            self.state["date"] = today_str
+            self.state["day_open_rate"] = current_rate
+            self.state["day_high"] = current_rate
+            self.state["day_low"] = current_rate
+        else:
+            self.state["day_high"] = max(self.state.get("day_high", current_rate), current_rate)
+            self.state["day_low"] = min(self.state.get("day_low", current_rate), current_rate)
+
+        last_notified_rate = self.state.get("last_notified_rate")
+        last_notified_time_str = self.state.get("last_notified_time")
+        
+        # Initial run: if no last notified rate exists, initialize baseline
+        if last_notified_rate is None:
+            self.state["last_notified_rate"] = current_rate
+            self.state["last_notified_time"] = now_iso
+            self.state["last_checked_rate"] = current_rate
+            self.state["last_checked_time"] = now_iso
+            self._save_state()
+            self._append_history({
+                "timestamp": now_iso,
+                "rate": current_rate,
+                "fx_market": fx_market,
+                "spot": spot,
+                "official_trm": official_trm,
+                "action": "initialized_baseline"
+            })
+            logger.info(f"Initialized baseline USD/COP rate at ${current_rate:,.2f} COP.")
+            return False, {
+                "reason": "initial_baseline",
+                "current_rate": current_rate,
+                "fx_market": fx_market,
+                "spot": spot,
+                "official_trm": official_trm,
+                "official_date": official_date
+            }
+
+        change_cop = current_rate - last_notified_rate
+        change_pct = (change_cop / last_notified_rate) * 100.0
+
+        # Calculate cooldown elapsed time
+        minutes_since_last_alert = 999999
+        if last_notified_time_str:
+            try:
+                last_time = datetime.fromisoformat(last_notified_time_str)
+                minutes_since_last_alert = (now - last_time).total_seconds() / 60.0
+            except Exception:
+                pass
+
+        # Determine significant change
+        pct_threshold_met = abs(change_pct) >= config.THRESHOLD_PERCENT
+        cop_threshold_met = config.THRESHOLD_ABSOLUTE_COP > 0 and abs(change_cop) >= config.THRESHOLD_ABSOLUTE_COP
+        threshold_exceeded = pct_threshold_met or cop_threshold_met
+
+        # Check cooldown: only alert if cooldown expired OR if move is large (>= 2x threshold)
+        is_cooldown_active = minutes_since_last_alert < config.NOTIFICATION_COOLDOWN_MINUTES
+        is_very_large_move = abs(change_pct) >= (config.THRESHOLD_PERCENT * 2.0)
+
+        should_notify = threshold_exceeded and (not is_cooldown_active or is_very_large_move)
+
+        details = {
+            "current_rate": current_rate,
+            "previous_rate": last_notified_rate,
+            "day_open_rate": self.state.get("day_open_rate", current_rate),
+            "change_cop": round(change_cop, 2),
+            "change_pct": round(change_pct, 4),
+            "today_high": self.state.get("day_high", current_rate),
+            "today_low": self.state.get("day_low", current_rate),
+            "fx_market": fx_market,
+            "spot": spot,
+            "official_trm": official_trm,
+            "official_date": official_date,
+            "threshold_met": threshold_exceeded,
+            "cooldown_active": is_cooldown_active,
+            "minutes_since_last_alert": round(minutes_since_last_alert, 1)
+        }
+
+        # Update last checked rate
+        self.state["last_checked_rate"] = current_rate
+        self.state["last_checked_time"] = now_iso
+
+        if should_notify:
+            self.state["last_notified_rate"] = current_rate
+            self.state["last_notified_time"] = now_iso
+
+        self._save_state()
+
+        # Log history
+        self._append_history({
+            "timestamp": now_iso,
+            "rate": current_rate,
+            "fx_market": fx_market,
+            "spot": spot,
+            "official_trm": official_trm,
+            "change_cop": details["change_cop"],
+            "change_pct": details["change_pct"],
+            "alerted": should_notify
+        })
+
+        return should_notify, details

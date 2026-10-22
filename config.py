@@ -42,14 +42,6 @@ load_env_file()
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
-# Settings that can be tweaked at runtime from the Telegram settings menu.
-SETTING_KEYS = (
-    "THRESHOLD_PERCENT",
-    "THRESHOLD_ABSOLUTE_COP",
-    "CHECK_INTERVAL_SECONDS",
-    "NOTIFICATION_COOLDOWN_MINUTES",
-)
-
 def _load_runtime_settings() -> dict:
     try:
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
@@ -69,18 +61,10 @@ def _get_setting(name: str, default: str):
         return _runtime_settings[name]
     return os.getenv(name, default)
 
-# Threshold Settings
-# Notify if rate changes by at least this percentage compared to last notified rate
+# Threshold, interval and cooldown (tweakable from Telegram; see telegram_menu.py)
 THRESHOLD_PERCENT = float(_get_setting("THRESHOLD_PERCENT", "0.5"))
-
-# Optional: Also notify if absolute change in COP is at least this amount
-# Set to 0 to disable absolute change check
 THRESHOLD_ABSOLUTE_COP = float(_get_setting("THRESHOLD_ABSOLUTE_COP", "25.0"))
-
-# Check interval in seconds (default: 300 = 5 minutes)
 CHECK_INTERVAL_SECONDS = int(_get_setting("CHECK_INTERVAL_SECONDS", "300"))
-
-# Cooldown between notifications in minutes (prevents spam if oscillating near a threshold)
 NOTIFICATION_COOLDOWN_MINUTES = int(_get_setting("NOTIFICATION_COOLDOWN_MINUTES", "15"))
 
 def save_setting(name: str, value) -> None:

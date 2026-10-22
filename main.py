@@ -1,5 +1,4 @@
 import argparse
-import io
 import logging
 import sys
 import time
@@ -95,13 +94,14 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
         return
 
     source_info = rates_data.get("source", "unknown")
-    logger.info(f"Primary Rate ({source_info}): ${current_rate:,.2f} COP")
+    indices = []
     if fx_market:
-        logger.info(f"  📊 FX Live (Yahoo): ${fx_market:,.2f} COP")
+        indices.append(f"FX ${fx_market:,.2f}")
     if spot:
-        logger.info(f"  🏦 Spot (ER-API):    ${spot:,.2f} COP")
+        indices.append(f"Spot ${spot:,.2f}")
     if official_trm:
-        logger.info(f"  🏛 Official TRM:     ${official_trm:,.2f} COP (Date: {official_date})")
+        indices.append(f"TRM ${official_trm:,.2f} ({official_date})")
+    logger.info(f"Primary Rate ({source_info}): ${current_rate:,.2f} COP | " + " | ".join(indices))
 
     should_notify, details = tracker.update_and_check(
         current_rate,
@@ -148,14 +148,13 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
 def run_loop(tracker: RateTracker, notifier: TelegramNotifier, interval: Optional[int] = None):
     start_interval = interval if interval is not None else config.CHECK_INTERVAL_SECONDS
     logger.info("==================================================")
-    logger.info("🚀 USD/COP Telegram Tracker Started")
-    logger.info(f"⏱  Check interval: {start_interval} seconds (~{start_interval/60:.1f} mins)")
-    logger.info(f"🎯 Threshold: ±{config.THRESHOLD_PERCENT}% or ±{config.THRESHOLD_ABSOLUTE_COP} COP")
-    logger.info(f"❄️  Cooldown: {config.NOTIFICATION_COOLDOWN_MINUTES} minutes")
-    logger.info(f"📈 Primary Index: FX Market (Yahoo Finance)")
-    logger.info(f"📌 Tracked Indices: FX Live, Spot Rate, Official TRM")
-    logger.info(f"📱 Telegram Configured: {'Yes' if notifier.is_configured else 'No (Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env)'}")
-    logger.info(f"⚙️ Settings Menu: {'/settings in Telegram' if notifier.token else 'Disabled (no bot token)'}")
+    logger.info(
+        f"🚀 USD/COP Tracker Started | interval={start_interval}s "
+        f"| threshold ±{config.THRESHOLD_PERCENT}% / ±{config.THRESHOLD_ABSOLUTE_COP} COP "
+        f"| cooldown {config.NOTIFICATION_COOLDOWN_MINUTES}m "
+        f"| Telegram {'configured' if notifier.is_configured else 'NOT configured'} "
+        f"| menu {'/settings' if notifier.token else 'off'}"
+    )
     logger.info("==================================================")
 
     telegram_menu.start_polling(notifier)

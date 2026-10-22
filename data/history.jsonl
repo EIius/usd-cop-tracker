@@ -1,3 +1,0 @@
-{"timestamp": "2026-10-23T04:41:07.777244", "rate": 3173.544697, "action": "initialized_baseline", "official_trm": 3191.47}
-{"timestamp": "2026-10-23T04:41:22.308827", "rate": 3173.544697, "change_cop": 0.0, "change_pct": 0.0, "alerted": false, "official_trm": 3191.47}
-{"timestamp": "2026-10-23T04:54:58.106930", "rate": 3176.79, "fx_market": 3176.79, "spot": 3173.544697, "official_trm": 3191.47, "change_cop": 3.25, "change_pct": 0.1023, "alerted": false}

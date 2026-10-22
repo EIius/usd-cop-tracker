@@ -4,6 +4,7 @@ import logging
 import sys
 import time
 from datetime import datetime
+from typing import Optional
 
 # Ensure standard output and error support UTF-8 on Windows consoles
 if sys.platform.startswith("win"):
@@ -14,6 +15,7 @@ if sys.platform.startswith("win"):
 
 import config
 from fetcher import get_current_rates
+import telegram_menu
 from telegram_notifier import TelegramNotifier
 from tracker import RateTracker
 
@@ -143,21 +145,26 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
                 f"({details['change_cop']:+,.2f} COP) vs last alert (Threshold: {config.THRESHOLD_PERCENT}% / {config.THRESHOLD_ABSOLUTE_COP} COP)"
             )
 
-def run_loop(tracker: RateTracker, notifier: TelegramNotifier, interval: int):
+def run_loop(tracker: RateTracker, notifier: TelegramNotifier, interval: Optional[int] = None):
+    start_interval = interval if interval is not None else config.CHECK_INTERVAL_SECONDS
     logger.info("==================================================")
     logger.info("🚀 USD/COP Telegram Tracker Started")
-    logger.info(f"⏱  Check interval: {interval} seconds (~{interval/60:.1f} mins)")
+    logger.info(f"⏱  Check interval: {start_interval} seconds (~{start_interval/60:.1f} mins)")
     logger.info(f"🎯 Threshold: ±{config.THRESHOLD_PERCENT}% or ±{config.THRESHOLD_ABSOLUTE_COP} COP")
     logger.info(f"❄️  Cooldown: {config.NOTIFICATION_COOLDOWN_MINUTES} minutes")
     logger.info(f"📈 Primary Index: FX Market (Yahoo Finance)")
     logger.info(f"📌 Tracked Indices: FX Live, Spot Rate, Official TRM")
     logger.info(f"📱 Telegram Configured: {'Yes' if notifier.is_configured else 'No (Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env)'}")
+    logger.info(f"⚙️ Settings Menu: {'/settings in Telegram' if notifier.token else 'Disabled (no bot token)'}")
     logger.info("==================================================")
+
+    telegram_menu.start_polling(notifier)
 
     try:
         while True:
             check_rates_and_notify(tracker, notifier)
-            time.sleep(interval)
+            wait = interval if interval is not None else config.CHECK_INTERVAL_SECONDS
+            time.sleep(wait)
     except KeyboardInterrupt:
         logger.info("\n🛑 USD/COP Tracker stopped by user.")
         sys.exit(0)
@@ -167,7 +174,7 @@ def main():
     parser.add_argument("--once", action="store_true", help="Run a single rate check and exit (for cron / Task Scheduler)")
     parser.add_argument("--test", action="store_true", help="Send a test notification to Telegram to verify credentials")
     parser.add_argument("--get-chat-id", action="store_true", help="Help retrieve your Telegram Chat ID")
-    parser.add_argument("--interval", type=int, default=config.CHECK_INTERVAL_SECONDS, help="Check interval in seconds (default: 300)")
+    parser.add_argument("--interval", type=int, default=None, help="Check interval in seconds (default: from config, 300)")
 
     args = parser.parse_args()
 

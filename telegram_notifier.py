@@ -17,18 +17,18 @@ class TelegramNotifier:
     def is_configured(self) -> bool:
         return bool(self.token and self.chat_id)
 
-    def _make_request(self, method: str, data: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    def _make_request(self, method: str, data: Optional[Dict[str, Any]] = None, timeout: int = 12) -> Optional[Dict[str, Any]]:
         if not self.token:
             logger.error("Telegram bot token is not configured.")
             return None
-        
+
         url = f"https://api.telegram.org/bot{self.token}/{method}"
         headers = {"Content-Type": "application/json"}
         payload = json.dumps(data).encode("utf-8") if data else None
-        
+
         req = urllib.request.Request(url, data=payload, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=12) as response:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
                 if response.status == 200:
                     return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
@@ -38,17 +38,25 @@ class TelegramNotifier:
             logger.error(f"Telegram API request failed: {e}")
         return None
 
-    def send_message(self, text: str, parse_mode: str = "HTML") -> bool:
-        if not self.is_configured:
-            logger.error("Cannot send Telegram message: bot token or chat ID is missing.")
+    def send_message(
+        self,
+        text: str,
+        parse_mode: str = "HTML",
+        reply_markup: Optional[Dict[str, Any]] = None,
+        chat_id: Optional[str] = None,
+    ) -> bool:
+        if not self.token:
+            logger.error("Cannot send Telegram message: bot token is missing.")
             return False
 
         payload = {
-            "chat_id": self.chat_id,
+            "chat_id": chat_id or self.chat_id,
             "text": text,
             "parse_mode": parse_mode,
             "disable_web_page_preview": True,
         }
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
         res = self._make_request("sendMessage", payload)
         return bool(res and res.get("ok"))
 
@@ -137,6 +145,44 @@ class TelegramNotifier:
 
         return self.send_message("\n".join(lines))
 
-    def get_updates(self) -> Optional[Dict[str, Any]]:
-        """Fetches recent updates to help discover chat IDs."""
-        return self._make_request("getUpdates")
+    def get_updates(
+        self,
+        offset: Optional[int] = None,
+        timeout: int = 0,
+        allowed_updates: Optional[list] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Fetches incoming updates; used to discover chat IDs and to poll commands."""
+        data: Dict[str, Any] = {}
+        if offset is not None:
+            data["offset"] = offset
+        if timeout:
+            data["timeout"] = timeout
+        if allowed_updates:
+            data["allowed_updates"] = allowed_updates
+        return self._make_request("getUpdates", data or None, timeout=timeout + 15)
+
+    def edit_message_text(
+        self,
+        chat_id: str,
+        message_id: int,
+        text: str,
+        parse_mode: str = "HTML",
+        reply_markup: Optional[Dict[str, Any]] = None,
+    ) -> bool:
+        payload: Dict[str, Any] = {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "text": text,
+            "parse_mode": parse_mode,
+        }
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        res = self._make_request("editMessageText", payload)
+        return bool(res and res.get("ok"))
+
+    def answer_callback_query(self, callback_query_id: str, text: Optional[str] = None) -> bool:
+        payload: Dict[str, Any] = {"callback_query_id": callback_query_id}
+        if text:
+            payload["text"] = text
+        res = self._make_request("answerCallbackQuery", payload)
+        return bool(res and res.get("ok"))

@@ -21,7 +21,7 @@ RUN useradd -u 1000 -m -s /bin/bash tracker && \
 USER tracker
 
 # Copy application files
-COPY --chown=tracker:tracker config.py fetcher.py telegram_notifier.py tracker.py main.py requirements.txt ./
+COPY --chown=tracker:tracker config.py fetcher.py telegram_notifier.py telegram_menu.py tracker.py main.py requirements.txt ./
 
 # Volume for persistent tracking data across container updates
 VOLUME ["/app/data"]

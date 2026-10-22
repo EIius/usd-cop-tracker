@@ -17,6 +17,7 @@ An automated Python bot that monitors real-time US Dollar to Colombian Peso (USD
   - Intraday high/low tracking and change against daily open rate.
 - **Rich Telegram Alerts**: Each alert displays the primary change along with a side-by-side snapshot of all 3 indices.
 - **Cooldown Protection**: Prevents duplicate alert spam if rates oscillate around a threshold.
+- **In-Chat Settings Menu**: Tweak thresholds, interval, and cooldown live from Telegram with `/settings`.
 - **Built-in Setup Helpers**:
   - Automatically detect your Telegram Chat ID using `python main.py --get-chat-id`.
   - One-click connection test with `python main.py --test`.
@@ -66,47 +67,47 @@ You will receive a confirmation message in your Telegram chat!
 
 ## 🐳 Running with Docker
 
-### 1. Build the Docker Image
-```powershell
-docker build -t usd-cop-tracker .
+Configuration is read from a `.env` file.
+
+### 1. Create your `.env`
+Copy the example and edit it with your bot token and chat ID:
+```bash
+cp .env.example .env
 ```
 
-### 2. Run the Container (Background Daemon)
-Run the bot with your `.env` file and mount the `data` directory to persist state:
-```powershell
-docker run -d `
-  --name usd-cop-tracker `
-  --restart unless-stopped `
-  --env-file .env `
-  -v "${PWD}/data:/app/data" `
-  usd-cop-tracker
+### 2. Build & Run
+```bash
+bash run.sh
 ```
-*(On Linux/macOS, use `-v "$(pwd)/data:/app/data"`)*
+The script builds the image, starts the container in the background (`--restart unless-stopped`), mounts `./data` for persistence, and passes `.env` into the container. Re-running it rebuilds and replaces any existing container.
 
-### 3. Check Live Logs
-```powershell
+### Check Logs
+```bash
 docker logs -f usd-cop-tracker
 ```
 
-### 4. Stop and Remove the Container
-```powershell
+### Stop and Remove the Container
+```bash
 docker stop usd-cop-tracker
 docker rm usd-cop-tracker
 ```
 
-### 5. Run Utility Commands in Docker
-- **Test connection**:
-  ```powershell
-  docker run --rm --env-file .env usd-cop-tracker python main.py --test
-  ```
-- **Discover Chat ID**:
-  ```powershell
-  docker run --rm --env-file .env usd-cop-tracker python main.py --get-chat-id
-  ```
-- **Single check and exit**:
-  ```powershell
-  docker run --rm --env-file .env -v "${PWD}/data:/app/data" usd-cop-tracker python main.py --once
-  ```
+For one-off commands (`--test`, `--once`, `--get-chat-id`), run `python main.py ...` directly — see below.
+
+---
+
+## ⚙️ Telegram Settings Menu
+
+Once the bot is running, send `/settings` to it in Telegram to open an interactive menu. It shows the current values; tap a setting, then reply with the new value:
+
+| Setting | Description |
+|---|---|
+| `Threshold %` | Alert if the rate moves by ±X% or more |
+| `Threshold COP` | Alert if the rate moves by ±X COP or more (`0` disables) |
+| `Check interval (s)` | How often the bot checks prices |
+| `Cooldown (min)` | Minimum wait between alerts |
+
+Changes take effect immediately and are saved to `data/settings.json`, so they survive restarts (and override `.env` for those values).
 
 ---
 
@@ -139,6 +140,8 @@ python main.py
 | `THRESHOLD_ABSOLUTE_COP` | `25.0` | Alert if rate moves by ±25 COP or more (set to `0` to disable) |
 | `CHECK_INTERVAL_SECONDS` | `300` | How often the bot checks prices in continuous mode (300 = 5 min) |
 | `NOTIFICATION_COOLDOWN_MINUTES` | `15` | Minimum wait between alerts unless move is 2x larger |
+
+> 💡 These four values can also be changed live from Telegram with `/settings` (saved to `data/settings.json`).
 
 ---
 

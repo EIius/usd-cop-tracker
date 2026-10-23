@@ -34,8 +34,25 @@ class RateTracker:
         try:
             with open(self.history_file, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")
+            self._trim_history()
         except Exception as e:
             logger.error(f"Failed to append history to {self.history_file}: {e}")
+
+    def _trim_history(self):
+        """Keep the newest history records within the configured storage cap."""
+        max_bytes = config.HISTORY_MAX_BYTES
+        if not self.history_file.exists() or self.history_file.stat().st_size <= max_bytes:
+            return
+
+        # Trim back to 90% so the file is not rewritten on every subsequent check.
+        target_bytes = max_bytes * 9 // 10
+        with open(self.history_file, "rb+") as f:
+            f.seek(-target_bytes, 2)
+            f.readline()  # Discard a partial first record.
+            newest_records = f.read()
+            f.seek(0)
+            f.write(newest_records)
+            f.truncate()
 
     def update_and_check(
         self,

@@ -13,6 +13,8 @@ DATA_DIR = BASE_DIR / "data"
 STATE_FILE = DATA_DIR / "state.json"
 HISTORY_FILE = DATA_DIR / "history.jsonl"
 SETTINGS_FILE = DATA_DIR / "settings.json"
+# Reserve 200 MB for rate history and 50 MB for Docker's rotated console logs.
+HISTORY_MAX_BYTES = 200_000_000
 
 def load_env_file(filepath: Path = None):
     """Simple .env file loader that doesn't strictly depend on external libraries."""

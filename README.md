@@ -23,6 +23,7 @@ An automated Python bot that monitors real-time US Dollar to Colombian Peso (USD
   - One-click connection test with `python main.py --test`.
 - **Zero Heavy Dependencies**: Uses standard Python 3.8+ library. Works instantly without complex package setup.
 - **Persistence**: Remembers baseline rates and history in `data/state.json` and `data/history.jsonl`.
+- **Bounded storage**: Keeps up to 200 MB of recent rate history and configures Docker to retain up to ten 5 MB console log files, for a combined cap below 250 MB.
 
 ---
 

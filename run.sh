@@ -17,6 +17,9 @@ docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
 docker run -d \
   --name "$CONTAINER" \
   --restart unless-stopped \
+  --log-driver json-file \
+  --log-opt max-size=5m \
+  --log-opt max-file=10 \
   -v "$DATA_DIR:/app/data" \
   --env-file .env \
   "$IMAGE"

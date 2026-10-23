@@ -108,7 +108,8 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
         fx_market=fx_market,
         spot=spot,
         official_trm=official_trm,
-        official_date=official_date
+        official_date=official_date,
+        source=source_info,
     )
 
     if should_notify:
@@ -131,6 +132,7 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
                 official_date=details.get("official_date")
             )
             if sent:
+                tracker.mark_alert_sent(details["current_rate"], source_info)
                 logger.info("✅ Telegram alert sent successfully.")
             else:
                 logger.error("❌ Failed to send Telegram alert.")
@@ -139,10 +141,12 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
     else:
         if details.get("reason") == "initial_baseline":
             logger.info("Baseline recorded. Future significant changes will trigger alerts.")
+        elif details.get("reason") == "source_changed":
+            logger.info("New rate source baseline recorded; waiting for the next comparable reading.")
         else:
             logger.info(
                 f"No significant change. Diff: {details['change_pct']:+.2f}% "
-                f"({details['change_cop']:+,.2f} COP) vs last alert (Threshold: {config.THRESHOLD_PERCENT}% / {config.THRESHOLD_ABSOLUTE_COP} COP)"
+                f"({details['change_cop']:+,.2f} COP) vs comparison baseline (Threshold: {config.THRESHOLD_PERCENT}% / {config.THRESHOLD_ABSOLUTE_COP} COP)"
             )
 
 def run_loop(tracker: RateTracker, notifier: TelegramNotifier, interval: Optional[int] = None):

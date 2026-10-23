@@ -10,6 +10,7 @@ An automated Python bot that monitors real-time US Dollar to Colombian Peso (USD
   - 📊 **FX Market (Primary)**: Real-time intraday market rates from Yahoo Finance (`COP=X`).
   - 🏦 **Spot Rate**: Global interbank benchmark from `open.er-api.com`.
   - 🏛 **Official TRM**: Government reference rate from Colombia's Superfinanciera (`datos.gov.co`).
+- **Provider-aware alerts**: Backup rates are cached to match their update cadence; a provider switch resets the comparison baseline to avoid false alerts from rate differences between sources.
 - **Smart Significant Change Detection**:
   - Triggers on live FX market moves with automatic fallback to Spot or TRM if any service is down.
   - Customizable percentage change threshold (default: `±0.5%`).
@@ -17,6 +18,7 @@ An automated Python bot that monitors real-time US Dollar to Colombian Peso (USD
   - Intraday high/low tracking and change against daily open rate.
 - **Rich Telegram Alerts**: Each alert displays the primary change along with a side-by-side snapshot of all 3 indices.
 - **Cooldown Protection**: Prevents duplicate alert spam if rates oscillate around a threshold.
+- **Delivery-aware alert baseline**: Advances the alert baseline only after Telegram confirms the alert was sent, so failed sends can be retried.
 - **In-Chat Settings Menu**: Tweak thresholds, interval, and cooldown live from Telegram with `/settings`.
 - **Built-in Setup Helpers**:
   - Automatically detect your Telegram Chat ID using `python main.py --get-chat-id`.

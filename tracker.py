@@ -60,7 +60,8 @@ class RateTracker:
         fx_market: Optional[float] = None,
         spot: Optional[float] = None,
         official_trm: Optional[float] = None,
-        official_date: Optional[str] = None
+        official_date: Optional[str] = None,
+        source: Optional[str] = None,
     ) -> Tuple[bool, Dict[str, Any]]:
         """
         Processes a newly fetched exchange rate.
@@ -69,6 +70,7 @@ class RateTracker:
         now = datetime.now()
         now_iso = now.isoformat()
         today_str = date.today().isoformat()
+        source = source or "unknown"
 
         # Check if it's a new day to reset intraday tracking
         saved_date = self.state.get("date")
@@ -81,13 +83,16 @@ class RateTracker:
             self.state["day_high"] = max(self.state.get("day_high", current_rate), current_rate)
             self.state["day_low"] = min(self.state.get("day_low", current_rate), current_rate)
 
-        last_notified_rate = self.state.get("last_notified_rate")
+        reference_rate = self.state.get("reference_rate", self.state.get("last_notified_rate"))
+        reference_source = self.state.get("reference_source", self.state.get("last_notified_source"))
         last_notified_time_str = self.state.get("last_notified_time")
         
         # Initial run: if no last notified rate exists, initialize baseline
-        if last_notified_rate is None:
+        if reference_rate is None:
+            self.state["reference_rate"] = current_rate
+            self.state["reference_source"] = source
+            # Keep the legacy key for compatibility with existing state files/tools.
             self.state["last_notified_rate"] = current_rate
-            self.state["last_notified_time"] = now_iso
             self.state["last_checked_rate"] = current_rate
             self.state["last_checked_time"] = now_iso
             self._save_state()
@@ -109,8 +114,35 @@ class RateTracker:
                 "official_date": official_date
             }
 
-        change_cop = current_rate - last_notified_rate
-        change_pct = (change_cop / last_notified_rate) * 100.0
+        # Never compare values from different providers as one continuous series.
+        # Also safely re-anchor older state files that did not record their source.
+        if reference_source != source:
+            self.state["reference_rate"] = current_rate
+            self.state["reference_source"] = source
+            self.state["last_checked_rate"] = current_rate
+            self.state["last_checked_time"] = now_iso
+            self.state["day_open_rate"] = current_rate
+            self.state["day_high"] = current_rate
+            self.state["day_low"] = current_rate
+            self._save_state()
+            self._append_history({
+                "timestamp": now_iso,
+                "rate": current_rate,
+                "source": source,
+                "action": "source_changed_baseline_reset",
+            })
+            logger.info(f"Rate source changed to {source}; comparison baseline reset.")
+            return False, {
+                "reason": "source_changed",
+                "current_rate": current_rate,
+                "fx_market": fx_market,
+                "spot": spot,
+                "official_trm": official_trm,
+                "official_date": official_date,
+            }
+
+        change_cop = current_rate - reference_rate
+        change_pct = (change_cop / reference_rate) * 100.0
 
         # Calculate cooldown elapsed time
         minutes_since_last_alert = 999999
@@ -134,7 +166,7 @@ class RateTracker:
 
         details = {
             "current_rate": current_rate,
-            "previous_rate": last_notified_rate,
+            "previous_rate": reference_rate,
             "day_open_rate": self.state.get("day_open_rate", current_rate),
             "change_cop": round(change_cop, 2),
             "change_pct": round(change_pct, 4),
@@ -153,10 +185,6 @@ class RateTracker:
         self.state["last_checked_rate"] = current_rate
         self.state["last_checked_time"] = now_iso
 
-        if should_notify:
-            self.state["last_notified_rate"] = current_rate
-            self.state["last_notified_time"] = now_iso
-
         self._save_state()
 
         # Log history
@@ -168,7 +196,25 @@ class RateTracker:
             "official_trm": official_trm,
             "change_cop": details["change_cop"],
             "change_pct": details["change_pct"],
-            "alerted": should_notify
+            "source": source,
+            "alert_candidate": should_notify,
         })
 
         return should_notify, details
+
+    def mark_alert_sent(self, current_rate: float, source: Optional[str] = None) -> None:
+        """Advance the comparison baseline only after Telegram confirms delivery."""
+        now_iso = datetime.now().isoformat()
+        source = source or "unknown"
+        self.state["reference_rate"] = current_rate
+        self.state["reference_source"] = source
+        self.state["last_notified_rate"] = current_rate
+        self.state["last_notified_time"] = now_iso
+        self.state["last_notified_source"] = source
+        self._save_state()
+        self._append_history({
+            "timestamp": now_iso,
+            "rate": current_rate,
+            "source": source,
+            "action": "alert_sent",
+        })

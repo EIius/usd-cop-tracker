@@ -88,7 +88,7 @@ class TelegramNotifier:
             "",
             f"💵 <b>Current Primary Rate:</b> <code>${current_rate:,.2f} COP</code>",
             f"📊 <b>Change:</b> <b>{sign}{change_pct:.2f}%</b> ({sign}${change_cop:,.2f} COP)",
-            f"⏱ <b>Previous Alert:</b> ${previous_rate:,.2f} COP",
+            f"⏱ <b>Comparison Baseline:</b> ${previous_rate:,.2f} COP",
         ]
 
         if day_open_rate:

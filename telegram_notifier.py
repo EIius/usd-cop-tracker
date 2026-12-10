@@ -71,7 +71,8 @@ class TelegramNotifier:
         fx_market: Optional[float] = None,
         spot_rate: Optional[float] = None,
         official_trm: Optional[float] = None,
-        official_date: Optional[str] = None
+        official_date: Optional[str] = None,
+        chat_id: Optional[str] = None,
     ) -> bool:
         """
         Sends an aesthetically formatted price change alert with all 3 indices.
@@ -114,7 +115,7 @@ class TelegramNotifier:
             f"🕒 <i>{time_str}</i>"
         ])
 
-        return self.send_message("\n".join(lines))
+        return self.send_message("\n".join(lines), chat_id=chat_id)
 
     def send_test_message(self, rates_data: Optional[Dict[str, Any]] = None) -> bool:
         """Sends a verification message to confirm credentials and previews current indices."""

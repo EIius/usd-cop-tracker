@@ -8,9 +8,10 @@ import config
 logger = logging.getLogger(__name__)
 
 class RateTracker:
-    def __init__(self, state_file: Path = config.STATE_FILE, history_file: Path = config.HISTORY_FILE):
+    def __init__(self, state_file: Path = config.STATE_FILE, history_file: Path = config.HISTORY_FILE, settings=None):
         self.state_file = Path(state_file)
         self.history_file = Path(history_file)
+        self.settings = settings or {}
         self.state_file.parent.mkdir(parents=True, exist_ok=True)
         self.state = self._load_state()
 
@@ -154,13 +155,16 @@ class RateTracker:
                 pass
 
         # Determine significant change
-        pct_threshold_met = abs(change_pct) >= config.THRESHOLD_PERCENT
-        cop_threshold_met = config.THRESHOLD_ABSOLUTE_COP > 0 and abs(change_cop) >= config.THRESHOLD_ABSOLUTE_COP
+        threshold_percent = self.settings.get("THRESHOLD_PERCENT", config.THRESHOLD_PERCENT)
+        threshold_cop = self.settings.get("THRESHOLD_ABSOLUTE_COP", config.THRESHOLD_ABSOLUTE_COP)
+        cooldown = self.settings.get("NOTIFICATION_COOLDOWN_MINUTES", config.NOTIFICATION_COOLDOWN_MINUTES)
+        pct_threshold_met = abs(change_pct) >= threshold_percent
+        cop_threshold_met = threshold_cop > 0 and abs(change_cop) >= threshold_cop
         threshold_exceeded = pct_threshold_met or cop_threshold_met
 
         # Check cooldown: only alert if cooldown expired OR if move is large (>= 2x threshold)
-        is_cooldown_active = minutes_since_last_alert < config.NOTIFICATION_COOLDOWN_MINUTES
-        is_very_large_move = abs(change_pct) >= (config.THRESHOLD_PERCENT * 2.0)
+        is_cooldown_active = minutes_since_last_alert < cooldown
+        is_very_large_move = abs(change_pct) >= (threshold_percent * 2.0)
 
         should_notify = threshold_exceeded and (not is_cooldown_active or is_very_large_move)
 

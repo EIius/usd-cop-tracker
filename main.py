@@ -17,6 +17,7 @@ from fetcher import get_current_rates
 import telegram_menu
 from telegram_notifier import TelegramNotifier
 from tracker import RateTracker
+from users import Users
 
 # Configure logging
 logging.basicConfig(
@@ -81,8 +82,8 @@ def handle_test(notifier: TelegramNotifier):
     else:
         print("❌ Failed to send Telegram message. Please check token and chat ID.")
 
-def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> None:
-    rates_data = get_current_rates()
+def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier, rates_data=None, chat_id=None) -> None:
+    rates_data = rates_data if rates_data is not None else get_current_rates()
     current_rate = rates_data.get("rate")
     fx_market = rates_data.get("fx_market")
     spot = rates_data.get("spot")
@@ -129,7 +130,8 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
                 fx_market=details.get("fx_market"),
                 spot_rate=details.get("spot"),
                 official_trm=details.get("official_trm"),
-                official_date=details.get("official_date")
+                official_date=details.get("official_date"),
+                chat_id=chat_id,
             )
             if sent:
                 tracker.mark_alert_sent(details["current_rate"], source_info)
@@ -149,7 +151,20 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier) -> 
                 f"({details['change_cop']:+,.2f} COP) vs comparison baseline (Threshold: {config.THRESHOLD_PERCENT}% / {config.THRESHOLD_ABSOLUTE_COP} COP)"
             )
 
-def run_loop(tracker: RateTracker, notifier: TelegramNotifier, interval: Optional[int] = None):
+def check_all_users(store: Users, notifier: TelegramNotifier):
+    rates = get_current_rates()
+    if rates.get("rate") is None:
+        logger.error("Could not obtain exchange rate from any source. Skipping check.")
+        return
+    for chat_id, settings in store.all_users():
+        if not store.authorized(chat_id):
+            continue
+        state_file = config.STATE_FILE if store.is_owner(chat_id) else config.DATA_DIR / f"state_{chat_id}.json"
+        tracker = RateTracker(state_file=state_file, history_file=config.HISTORY_FILE, settings=settings)
+        check_rates_and_notify(tracker, notifier, rates_data=rates, chat_id=chat_id)
+
+
+def run_loop(store: Users, notifier: TelegramNotifier, interval: Optional[int] = None):
     start_interval = interval if interval is not None else config.CHECK_INTERVAL_SECONDS
     logger.info("==================================================")
     logger.info(
@@ -161,11 +176,11 @@ def run_loop(tracker: RateTracker, notifier: TelegramNotifier, interval: Optiona
     )
     logger.info("==================================================")
 
-    telegram_menu.start_polling(notifier)
+    telegram_menu.start_polling(notifier, store)
 
     try:
         while True:
-            check_rates_and_notify(tracker, notifier)
+            check_all_users(store, notifier)
             wait = interval if interval is not None else config.CHECK_INTERVAL_SECONDS
             time.sleep(wait)
     except KeyboardInterrupt:
@@ -182,7 +197,6 @@ def main():
     args = parser.parse_args()
 
     notifier = TelegramNotifier(token=config.TELEGRAM_BOT_TOKEN, chat_id=config.TELEGRAM_CHAT_ID)
-    tracker = RateTracker()
 
     if args.get_chat_id:
         handle_get_chat_id(notifier)
@@ -192,11 +206,12 @@ def main():
         handle_test(notifier)
         return
 
+    store = Users()
     if args.once:
-        check_rates_and_notify(tracker, notifier)
+        check_all_users(store, notifier)
         return
 
-    run_loop(tracker, notifier, interval=args.interval)
+    run_loop(store, notifier, interval=args.interval)
 
 if __name__ == "__main__":
     main()

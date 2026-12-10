@@ -12,12 +12,12 @@ if sys.platform.startswith("win"):
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-import config
-from fetcher import get_current_rates
-import telegram_menu
-from telegram_notifier import TelegramNotifier
-from tracker import RateTracker
-from users import Users
+from app import config
+from app.rates.fetcher import get_current_rates
+from app.telegram import menu as telegram_menu
+from app.telegram.notifier import TelegramNotifier
+from app.rates.tracker import RateTracker
+from app.users.store import Users
 
 # Configure logging
 logging.basicConfig(
@@ -47,7 +47,7 @@ def handle_get_chat_id(notifier: TelegramNotifier):
         print("👉 Steps to find your Chat ID:")
         print("1. Open Telegram and search for your bot.")
         print("2. Press 'START' or send any message (e.g. 'hello') to the bot.")
-        print("3. Run this command again: python main.py --get-chat-id\n")
+        print("3. Run this command again: python -m app.main --get-chat-id\n")
         return
 
     print("\n✅ Found incoming messages! Here are the detected chat IDs:")
@@ -71,7 +71,7 @@ def handle_test(notifier: TelegramNotifier):
     """Sends a test notification to Telegram to verify setup."""
     if not notifier.token or not notifier.chat_id:
         print("\n❌ Error: TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must both be set in .env")
-        print("Run 'python main.py --get-chat-id' if you don't know your Chat ID.\n")
+        print("Run 'python -m app.main --get-chat-id' if you don't know your Chat ID.\n")
         return
 
     print("📤 Fetching current 3 indices and sending test notification to Telegram...")

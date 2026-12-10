@@ -3,9 +3,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from users import Users
-from tracker import RateTracker
-import telegram_menu
+from app.users.store import Users
+from app.rates.tracker import RateTracker
+from app.telegram import menu as telegram_menu
 
 class Notifier:
     def __init__(self): self.messages = []
@@ -43,9 +43,9 @@ class MultiUserTests(unittest.TestCase):
         self.send(789, "/start " + token)
         self.assertFalse(self.store.authorized(789))
     def test_expired_invite(self):
-        with patch("users.time.time", return_value=100):
+        with patch("app.users.store.time.time", return_value=100):
             _, token = self.store.create_invite()
-        with patch("users.time.time", return_value=86500):
+        with patch("app.users.store.time.time", return_value=86500):
             self.assertFalse(self.store.redeem(token, 456))
 
     def test_check_intervals_are_per_user_and_guest_minimum_enforced(self):
@@ -88,7 +88,7 @@ class MultiUserTests(unittest.TestCase):
         self.assertTrue(self.store.authorized(123))
 
     def test_removed_user_gets_no_future_alerts(self):
-        import main
+        from app import main
         _, token = self.store.create_invite()
         self.store.redeem(token, 456)
         self.store.remove_user(456)
@@ -98,10 +98,10 @@ class MultiUserTests(unittest.TestCase):
             def send_price_alert(self, **kwargs):
                 delivered.append(kwargs["chat_id"])
                 return True
-        with patch("main.config.DATA_DIR", Path(self.tmp.name)), \
-             patch("main.config.STATE_FILE", Path(self.tmp.name) / "owner.json"), \
-             patch("main.config.HISTORY_FILE", Path(self.tmp.name) / "history.jsonl"), \
-             patch("main.get_current_rates", side_effect=[{"rate": 4000, "source": "Yahoo"}, {"rate": 4050, "source": "Yahoo"}]):
+        with patch("app.main.config.DATA_DIR", Path(self.tmp.name)), \
+             patch("app.main.config.STATE_FILE", Path(self.tmp.name) / "owner.json"), \
+             patch("app.main.config.HISTORY_FILE", Path(self.tmp.name) / "history.jsonl"), \
+             patch("app.main.get_current_rates", side_effect=[{"rate": 4000, "source": "Yahoo"}, {"rate": 4050, "source": "Yahoo"}]):
             main.check_all_users(self.store, AlertNotifier())
             main.check_all_users(self.store, AlertNotifier())
         self.assertEqual(delivered, ["123"])
@@ -119,7 +119,7 @@ class MultiUserTests(unittest.TestCase):
         self.assertNotIn("THRESHOLD_PERCENT", self.store.settings(123))
 
     def test_alerts_go_to_each_user(self):
-        import main
+        from app import main
         _, token = self.store.create_invite()
         self.assertTrue(self.store.redeem(token, 456))
         delivered = []
@@ -130,10 +130,10 @@ class MultiUserTests(unittest.TestCase):
                 return True
         def rates(rate):
             return {"rate": rate, "fx_market": rate, "source": "Yahoo"}
-        with patch("main.config.DATA_DIR", Path(self.tmp.name)), \
-             patch("main.config.STATE_FILE", Path(self.tmp.name) / "owner.json"), \
-             patch("main.config.HISTORY_FILE", Path(self.tmp.name) / "history.jsonl"), \
-             patch("main.get_current_rates", side_effect=[rates(4000), rates(4050)]):
+        with patch("app.main.config.DATA_DIR", Path(self.tmp.name)), \
+             patch("app.main.config.STATE_FILE", Path(self.tmp.name) / "owner.json"), \
+             patch("app.main.config.HISTORY_FILE", Path(self.tmp.name) / "history.jsonl"), \
+             patch("app.main.get_current_rates", side_effect=[rates(4000), rates(4050)]):
             main.check_all_users(self.store, AlertNotifier())
             main.check_all_users(self.store, AlertNotifier())
         self.assertEqual(set(delivered), {"123", "456"})

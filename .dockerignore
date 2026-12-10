@@ -3,6 +3,8 @@ __pycache__/
 *$py.class
 *.so
 .env
+env.zip
+*.tar.gz
 .venv/
 env/
 venv/
@@ -10,7 +12,6 @@ venv/
 .gitignore
 .vscode/
 .idea/
-data/*.json
-data/*.jsonl
+data/
 test_*.py
 README.md

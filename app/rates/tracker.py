@@ -3,7 +3,7 @@ import logging
 from datetime import datetime, date
 from pathlib import Path
 from typing import Dict, Any, Tuple, Optional
-import config
+from app import config
 
 logger = logging.getLogger(__name__)
 

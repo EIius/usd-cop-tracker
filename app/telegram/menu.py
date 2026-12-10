@@ -5,7 +5,7 @@ import threading
 import time
 from datetime import datetime, timezone
 
-import config
+from app import config
 
 logger = logging.getLogger(__name__)
 SETTING_SPECS = {

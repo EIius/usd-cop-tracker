@@ -4,6 +4,23 @@ An automated Python bot that monitors real-time US Dollar to Colombian Peso (USD
 
 ---
 
+## Project structure
+
+```text
+app/
+├── main.py              # Entry point and scheduling
+├── config.py            # Configuration and data paths
+├── rates/               # Rate fetching and tracking
+├── telegram/            # Commands and notifications
+└── users/               # Access, settings, and invitations
+tests/                   # Automated tests
+data/                    # Local runtime data (not committed)
+```
+
+Run the tests from the project folder with `python -m unittest discover -v`.
+
+---
+
 ## ✨ Features
 
 - **3-Index Tracking Engine**:
@@ -21,8 +38,8 @@ An automated Python bot that monitors real-time US Dollar to Colombian Peso (USD
 - **Delivery-aware alert baseline**: Advances the alert baseline only after Telegram confirms the alert was sent, so failed sends can be retried.
 - **In-Chat Settings Menu**: Tweak thresholds, interval, and cooldown live from Telegram with `/settings`.
 - **Built-in Setup Helpers**:
-  - Automatically detect your Telegram Chat ID using `python main.py --get-chat-id`.
-  - One-click connection test with `python main.py --test`.
+  - Automatically detect your Telegram Chat ID using `python -m app.main --get-chat-id`.
+  - One-click connection test with `python -m app.main --test`.
 - **Zero Heavy Dependencies**: Uses standard Python 3.8+ library. Works instantly without complex package setup.
 - **Persistence**: Remembers baseline rates and history in `data/state.json` and `data/history.jsonl`.
 - **Bounded storage**: Keeps up to 200 MB of recent rate history and configures Docker to retain up to ten 5 MB console log files, for a combined cap below 250 MB.
@@ -51,7 +68,7 @@ In the project directory `usd-cop-tracker`:
 1. Open your new bot in Telegram and click **START** or send it any message (e.g. "hello").
 2. Run:
    ```powershell
-   python main.py --get-chat-id
+   python -m app.main --get-chat-id
    ```
 3. The script will print your numeric Chat ID.
 4. Add it to your `.env`:
@@ -62,7 +79,7 @@ In the project directory `usd-cop-tracker`:
 ### 4. Verify Connection
 Run a test notification:
 ```powershell
-python main.py --test
+python -m app.main --test
 ```
 You will receive a confirmation message in your Telegram chat!
 
@@ -95,7 +112,7 @@ docker stop usd-cop-tracker
 docker rm usd-cop-tracker
 ```
 
-For one-off commands (`--test`, `--once`, `--get-chat-id`), run `python main.py ...` directly — see below.
+For one-off commands (`--test`, `--once`, `--get-chat-id`), run `python -m app.main ...` directly — see below.
 
 ---
 
@@ -139,17 +156,17 @@ Changes are saved per user in `data/users.sqlite3`, so they survive restarts and
 ### Continuous Monitoring Loop
 To keep the bot running and checking prices every 5 minutes (default):
 ```powershell
-python main.py
+python -m app.main
 ```
 
 ### Options & Flags
 | Command | Description |
 |---|---|
-| `python main.py` | Runs continuous monitoring loop |
-| `python main.py --interval 600` | Runs monitor checking every 600 seconds (10 min) |
-| `python main.py --once` | Performs a single price check and exits (ideal for Windows Task Scheduler / cron) |
-| `python main.py --test` | Sends a test message to your Telegram |
-| `python main.py --get-chat-id` | Detects chat IDs from incoming messages |
+| `python -m app.main` | Runs continuous monitoring loop |
+| `python -m app.main --interval 600` | Runs monitor checking every 600 seconds (10 min) |
+| `python -m app.main --once` | Performs a single price check and exits (ideal for Windows Task Scheduler / cron) |
+| `python -m app.main --test` | Sends a test message to your Telegram |
+| `python -m app.main --get-chat-id` | Detects chat IDs from incoming messages |
 
 ---
 
@@ -158,7 +175,7 @@ python main.py
 | Variable | Default | Description |
 |---|---|---|
 | `TELEGRAM_BOT_TOKEN` | - | Bot API token from @BotFather |
-| `TELEGRAM_CHAT_ID` | - | Your personal chat ID or group/channel ID |
+| `TELEGRAM_CHAT_ID` | - | Owner's private Telegram chat ID |
 | `THRESHOLD_PERCENT` | `0.5` | Alert if rate moves by ±0.5% or more |
 | `THRESHOLD_ABSOLUTE_COP` | `25.0` | Alert if rate moves by ±25 COP or more (set to `0` to disable) |
 | `CHECK_INTERVAL_SECONDS` | `300` | How often the bot checks prices in continuous mode (300 = 5 min) |
@@ -191,11 +208,11 @@ To run the bot in the background on Windows without keeping a command prompt ope
 
 ### Option A: Using pythonw (Background Process)
 ```powershell
-Start-Process pythonw -ArgumentList "main.py" -WorkingDirectory "C:\Users\Elius\.gemini\antigravity\scratch\usd-cop-tracker"
+Start-Process pythonw -ArgumentList "-m", "app.main" -WorkingDirectory (Get-Location).Path
 ```
 
 ### Option B: Windows Task Scheduler
-You can set up Windows Task Scheduler to run `python main.py --once` every 5 or 15 minutes:
+You can set up Windows Task Scheduler to run `python -m app.main --once` every 5 or 15 minutes:
 1. Open **Task Scheduler** in Windows.
 2. Create Basic Task -> Trigger: Daily / Repeat task every 5 minutes.
-3. Action: Start a program -> Program: `python.exe`, Arguments: `main.py --once`, Start in: `C:\Users\Elius\.gemini\antigravity\scratch\usd-cop-tracker`.
+3. Action: Start a program -> Program: `python.exe`, Arguments: `-m app.main --once`, Start in: the project folder.

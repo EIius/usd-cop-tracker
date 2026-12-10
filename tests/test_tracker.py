@@ -2,8 +2,8 @@ import unittest
 import tempfile
 import shutil
 from pathlib import Path
-from tracker import RateTracker
-import config
+from app.rates.tracker import RateTracker
+from app import config
 
 class TestRateTracker(unittest.TestCase):
     def setUp(self):
@@ -73,14 +73,14 @@ class TestRateTracker(unittest.TestCase):
         self.assertEqual(self.tracker.state["reference_rate"], 4050.0)
 
     def test_source_endpoint_caches_backup_rates(self):
-        import fetcher
+        from app.rates import fetcher
         from unittest.mock import patch
 
         fetcher._spot_cache = None
         fetcher._spot_cache_time = None
         fetcher._trm_cache = None
         fetcher._trm_cache_time = None
-        with patch("fetcher._fetch_json", side_effect=[
+        with patch("app.rates.fetcher._fetch_json", side_effect=[
             {"rates": {"COP": 4000.0}},
             [{"valor": "4010.0", "vigenciahasta": "2026-10-23T00:00:00"}],
         ]) as fetch:
@@ -91,7 +91,7 @@ class TestRateTracker(unittest.TestCase):
             self.assertEqual(fetch.call_count, 2)
 
     def test_trm_cache_expires_after_12_hours(self):
-        import fetcher
+        from app.rates import fetcher
         from unittest.mock import patch
 
         fetcher._trm_cache = None
@@ -101,8 +101,8 @@ class TestRateTracker(unittest.TestCase):
             [{"valor": "4020.0", "vigenciahasta": "2026-10-24T00:00:00"}],
         ]
         times = [100.0, 100.0 + 12 * 60 * 60 - 1, 100.0 + 12 * 60 * 60 + 1]
-        with patch("fetcher.time.monotonic", side_effect=times), patch(
-            "fetcher._fetch_json", side_effect=responses
+        with patch("app.rates.fetcher.time.monotonic", side_effect=times), patch(
+            "app.rates.fetcher._fetch_json", side_effect=responses
         ) as fetch:
             self.assertEqual(fetcher.fetch_official_trm()["trm"], 4010.0)
             self.assertEqual(fetcher.fetch_official_trm()["trm"], 4010.0)

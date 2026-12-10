@@ -107,6 +107,20 @@ Set `TELEGRAM_CHAT_ID` to the owner's **private** Telegram chat ID. On first sta
 
 In your private chat with the bot, send `/invite` to generate a single-use link valid for 24 hours. Send `/invites` to see pending invitations and people who have joined. Use `/revoke` followed by the displayed ID, such as `/revoke I1` for an unused link or `/revoke U123456` for an existing user. Revoked users stop receiving alerts and cannot reuse their old link. Invitees open the link and press Start. Only invited private chats can use the bot. Invitations and user settings persist in `data/users.sqlite3`; keep that file and your existing `data` directory when upgrading. Do not run two copies of this bot with the same Telegram token.
 
+### Telegram commands
+
+Use these commands in a private chat with the bot:
+
+| Command | Who can use it | What it does |
+|---|---|---|
+| `/start` | Owner and invited users | Opens the settings menu. New users can also accept an invitation by opening its link and pressing Start. |
+| `/settings` or `/menu` | Owner and invited users | Opens your personal alert settings. |
+| `/cancel` | Owner and invited users | Cancels the setting change currently in progress. |
+| `/invite` | Owner only | Creates a single-use invitation link that expires after 24 hours. |
+| `/invites` | Owner only | Lists pending invitation links and people with access, along with their IDs. |
+| `/revoke I1` | Owner only | Revokes a pending invitation; replace `I1` with the ID shown by `/invites`. |
+| `/revoke U123456` | Owner only | Removes an existing user's access; replace `U123456` with the ID shown by `/invites`. |
+
 Once the bot is running, send `/settings` to it in Telegram to open an interactive menu. It shows the current values; tap a setting, then reply with the new value:
 
 | Setting | Description |
@@ -116,7 +130,7 @@ Once the bot is running, send `/settings` to it in Telegram to open an interacti
 | `Check interval (min)` | How often the bot checks prices, in minutes |
 | `Cooldown (min)` | Minimum wait between alerts |
 
-Changes take effect immediately and are saved to `data/settings.json`, so they survive restarts (and override `.env` for those values).
+Changes are saved per user in `data/users.sqlite3`, so they survive restarts and override defaults from `.env`. Interval changes take effect on the next scheduling check.
 
 ---
 
@@ -150,7 +164,7 @@ python main.py
 | `CHECK_INTERVAL_SECONDS` | `300` | How often the bot checks prices in continuous mode (300 = 5 min) |
 | `NOTIFICATION_COOLDOWN_MINUTES` | `15` | Minimum wait between alerts unless move is 2x larger |
 
-> 💡 These four values can also be changed live from Telegram with `/settings` (saved to `data/settings.json`).
+> 💡 Users can change these values in Telegram with `/settings`; their settings are saved in `data/users.sqlite3`. The environment variable interval is in seconds, while the Telegram menu uses minutes.
 
 ---
 

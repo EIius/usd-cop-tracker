@@ -27,6 +27,8 @@ class Users:
             columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
             if "display_name" not in columns:
                 db.execute("ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''")
+            if "last_check" not in columns:
+                db.execute("ALTER TABLE users ADD COLUMN last_check REAL")
             # Preserve the original owner's saved preferences on first startup.
             db.execute("INSERT OR IGNORE INTO users(id, settings) VALUES (?, ?)",
                        (self.owner, json.dumps(config._runtime_settings)))
@@ -57,6 +59,8 @@ class Users:
         return json.loads(row[0]) if row else {}
 
     def set_setting(self, user, key, value):
+        if key == "CHECK_INTERVAL_SECONDS" and (not isinstance(value, int) or value < (1 if self.is_owner(user) else 1800)):
+            return False
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT settings FROM users WHERE id=?", (str(user),)).fetchone()
@@ -66,6 +70,25 @@ class Users:
             settings[key] = value
             db.execute("UPDATE users SET settings=? WHERE id=?", (json.dumps(settings), str(user)))
             return True
+
+    def interval(self, user, settings, owner_override=None):
+        if self.is_owner(user):
+            return max(1, owner_override if owner_override is not None else int(settings.get("CHECK_INTERVAL_SECONDS", config.CHECK_INTERVAL_SECONDS)))
+        return max(1800, int(settings.get("CHECK_INTERVAL_SECONDS", 1800)))
+
+    def due_users(self, now, owner_override=None):
+        with self.connect() as db:
+            rows = db.execute("SELECT id, settings, last_check FROM users").fetchall()
+        result = []
+        for user, raw_settings, last_check in rows:
+            settings = json.loads(raw_settings)
+            if last_check is None or now - last_check >= self.interval(user, settings, owner_override):
+                result.append((user, settings))
+        return result
+
+    def mark_checked(self, user, now):
+        with self.connect() as db:
+            db.execute("UPDATE users SET last_check=? WHERE id=?", (now, str(user)))
 
     def create_invite(self):
         token = secrets.token_urlsafe(24)

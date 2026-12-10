@@ -151,17 +151,22 @@ def check_rates_and_notify(tracker: RateTracker, notifier: TelegramNotifier, rat
                 f"({details['change_cop']:+,.2f} COP) vs comparison baseline (Threshold: {config.THRESHOLD_PERCENT}% / {config.THRESHOLD_ABSOLUTE_COP} COP)"
             )
 
-def check_all_users(store: Users, notifier: TelegramNotifier):
+def check_all_users(store: Users, notifier: TelegramNotifier, force=True, owner_interval=None):
+    now = time.time()
+    users = store.all_users() if force else store.due_users(now, owner_interval)
+    if not users:
+        return
     rates = get_current_rates()
     if rates.get("rate") is None:
         logger.error("Could not obtain exchange rate from any source. Skipping check.")
         return
-    for chat_id, settings in store.all_users():
+    for chat_id, settings in users:
         if not store.authorized(chat_id):
             continue
         state_file = config.STATE_FILE if store.is_owner(chat_id) else config.DATA_DIR / f"state_{chat_id}.json"
         tracker = RateTracker(state_file=state_file, history_file=config.HISTORY_FILE, settings=settings)
         check_rates_and_notify(tracker, notifier, rates_data=rates, chat_id=chat_id)
+        store.mark_checked(chat_id, now)
 
 
 def run_loop(store: Users, notifier: TelegramNotifier, interval: Optional[int] = None):
@@ -180,9 +185,8 @@ def run_loop(store: Users, notifier: TelegramNotifier, interval: Optional[int] =
 
     try:
         while True:
-            check_all_users(store, notifier)
-            wait = interval if interval is not None else config.CHECK_INTERVAL_SECONDS
-            time.sleep(wait)
+            check_all_users(store, notifier, force=False, owner_interval=interval)
+            time.sleep(1)
     except KeyboardInterrupt:
         logger.info("\n🛑 USD/COP Tracker stopped by user.")
         sys.exit(0)

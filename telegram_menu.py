@@ -12,19 +12,25 @@ SETTING_SPECS = {
     "THRESHOLD_PERCENT": ("Threshold %", float, lambda v: math.isfinite(v) and 0 < v <= 100),
     "THRESHOLD_ABSOLUTE_COP": ("Threshold COP", float, lambda v: math.isfinite(v) and 0 <= v <= 1000000),
     "NOTIFICATION_COOLDOWN_MINUTES": ("Cooldown (min)", int, lambda v: 0 <= v <= 10080),
-    "CHECK_INTERVAL_SECONDS": ("Shared check interval (s), owner only", int, lambda v: 10 <= v <= 86400),
+    "CHECK_INTERVAL_SECONDS": ("Check interval (min)", float, lambda v: math.isfinite(v) and v > 0),
 }
+EMOJI = {"THRESHOLD_PERCENT": "💹", "THRESHOLD_ABSOLUTE_COP": "💱", "CHECK_INTERVAL_SECONDS": "⏱️", "NOTIFICATION_COOLDOWN_MINUTES": "❄️"}
 _pending = {}
 
 
 def _value(store, chat, key):
+    if key == "CHECK_INTERVAL_SECONDS":
+        return f"{store.interval(chat, store.settings(chat)) / 60:.4f}".rstrip("0").rstrip(".")
     return store.settings(chat).get(key, getattr(config, key))
 
 
 def _menu(notifier, store, chat):
-    keys = [k for k in SETTING_SPECS if k != "CHECK_INTERVAL_SECONDS" or store.is_owner(chat)]
-    buttons = [[{"text": f"{SETTING_SPECS[k][0]}: {_value(store, chat, k)}", "callback_data": f"set:{k}"}] for k in keys]
-    notifier.send_message("⚙️ <b>Your settings</b>\nTap a setting and send a new value. Use /cancel to cancel.", chat_id=chat, reply_markup={"inline_keyboard": buttons})
+    keys = ["THRESHOLD_PERCENT", "THRESHOLD_ABSOLUTE_COP", "CHECK_INTERVAL_SECONDS", "NOTIFICATION_COOLDOWN_MINUTES"]
+    buttons = [[{"text": f"{EMOJI[k]} {SETTING_SPECS[k][0]}: {_value(store, chat, k)}", "callback_data": f"set:{k}"}] for k in keys]
+    lines = ["⚙️ <b>Tracker Settings</b>", ""]
+    lines.extend(f"{EMOJI[k]} <b>{SETTING_SPECS[k][0]}:</b> <code>{_value(store, chat, k)}</code>" for k in keys)
+    lines.extend(["", "Tap a setting to change it, then send the new value.", "Send /settings anytime to reopen this menu."])
+    notifier.send_message("\n".join(lines), chat_id=chat, reply_markup={"inline_keyboard": buttons})
 
 
 def _handle_update(update, notifier, store):
@@ -45,10 +51,11 @@ def _handle_update(update, notifier, store):
             return
         data = callback.get("data", "")
         key = data[4:] if data.startswith("set:") else ""
-        if key not in SETTING_SPECS or (key == "CHECK_INTERVAL_SECONDS" and not store.is_owner(chat_id)):
+        if key not in SETTING_SPECS:
             return
         _pending[chat_id] = key
-        notifier.send_message(f"Send a new value for {SETTING_SPECS[key][0]}.", chat_id=chat_id)
+        hint = "Enter minutes, e.g. 5 or 0.0167 (1 second)." if key == "CHECK_INTERVAL_SECONDS" and store.is_owner(chat_id) else "Enter minutes, minimum 30." if key == "CHECK_INTERVAL_SECONDS" else "Send a new value."
+        notifier.send_message(f"{EMOJI[key]} <b>{SETTING_SPECS[key][0]}</b>\nCurrent: <code>{_value(store, chat_id, key)}</code>\n\n{hint}", chat_id=chat_id)
         return
     text = (message.get("text") or "").strip()
     parts = text.split()
@@ -101,14 +108,21 @@ def _handle_update(update, notifier, store):
             value = cast(text.replace(",", "."))
             if not validate(value):
                 raise ValueError()
+            if key == "CHECK_INTERVAL_SECONDS":
+                if not store.is_owner(chat_id) and value < 30:
+                    raise ValueError()
+                seconds = value * 60
+                if not math.isfinite(seconds) or seconds < 1:
+                    raise ValueError()
+                value = round(seconds)
         except (ValueError, OverflowError):
-            notifier.send_message(f"Invalid value for {label}. Try again or send /cancel.", chat_id=chat_id)
+            hint = " Enter minutes; minimum 1 second." if key == "CHECK_INTERVAL_SECONDS" and store.is_owner(chat_id) else " Enter minutes; minimum 30 minutes." if key == "CHECK_INTERVAL_SECONDS" else ""
+            notifier.send_message(f"⚠️ Invalid value for {label}.{hint} Try again or send /cancel.", chat_id=chat_id)
             return
         if store.set_setting(chat_id, key, value):
-            if key == "CHECK_INTERVAL_SECONDS":
-                config.save_setting(key, value)
             _pending.pop(chat_id, None)
-            notifier.send_message(f"✅ {label} set to {value}.", chat_id=chat_id)
+            notifier.send_message(f"✅ {label} set to <code>{_value(store, chat_id, key)}</code>.", chat_id=chat_id)
+            _menu(notifier, store, chat_id)
     else:
         notifier.send_message("Send /settings to configure alerts." + (" Owner commands: /invite, /invites, /revoke ID." if store.is_owner(chat_id) else ""), chat_id=chat_id)
 

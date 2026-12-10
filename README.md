@@ -103,7 +103,7 @@ For one-off commands (`--test`, `--once`, `--get-chat-id`), run `python main.py 
 
 ### Private access and invitations
 
-Set `TELEGRAM_CHAT_ID` to the owner's **private** Telegram chat ID. On first startup the owner retains the existing settings and state. Invitees start with the configured defaults and have their own thresholds, cooldown and alert baseline. The polling interval is shared and can be changed only by the owner.
+Set `TELEGRAM_CHAT_ID` to the owner's **private** Telegram chat ID. On first startup the owner retains the existing settings and state. Each user has their own thresholds, cooldown, alert baseline, and check interval. Invited users can choose intervals of at least 30 minutes; the owner can choose any positive number of seconds. The bot fetches rates once for users whose checks are due at the same time.
 
 In your private chat with the bot, send `/invite` to generate a single-use link valid for 24 hours. Send `/invites` to see pending invitations and people who have joined. Use `/revoke` followed by the displayed ID, such as `/revoke I1` for an unused link or `/revoke U123456` for an existing user. Revoked users stop receiving alerts and cannot reuse their old link. Invitees open the link and press Start. Only invited private chats can use the bot. Invitations and user settings persist in `data/users.sqlite3`; keep that file and your existing `data` directory when upgrading. Do not run two copies of this bot with the same Telegram token.
 
@@ -113,7 +113,7 @@ Once the bot is running, send `/settings` to it in Telegram to open an interacti
 |---|---|
 | `Threshold %` | Alert if the rate moves by ±X% or more |
 | `Threshold COP` | Alert if the rate moves by ±X COP or more (`0` disables) |
-| `Check interval (s)` | How often the bot checks prices |
+| `Check interval (min)` | How often the bot checks prices, in minutes |
 | `Cooldown (min)` | Minimum wait between alerts |
 
 Changes take effect immediately and are saved to `data/settings.json`, so they survive restarts (and override `.env` for those values).

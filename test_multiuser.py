@@ -48,6 +48,30 @@ class MultiUserTests(unittest.TestCase):
         with patch("users.time.time", return_value=86500):
             self.assertFalse(self.store.redeem(token, 456))
 
+    def test_check_intervals_are_per_user_and_guest_minimum_enforced(self):
+        _, token = self.store.create_invite()
+        self.assertTrue(self.store.redeem(token, 456))
+        self.assertEqual(self.store.interval("456", self.store.settings("456")), 1800)
+        self.assertFalse(self.store.set_setting("456", "CHECK_INTERVAL_SECONDS", 1799))
+        self.assertTrue(self.store.set_setting("123", "CHECK_INTERVAL_SECONDS", 1))
+        self.assertTrue(self.store.set_setting("456", "CHECK_INTERVAL_SECONDS", 1800))
+        self.store.mark_checked("123", 100)
+        self.store.mark_checked("456", 100)
+        self.assertEqual([user for user, _ in self.store.due_users(110)], ["123"])
+        self.assertEqual({user for user, _ in self.store.due_users(1900)}, {"123", "456"})
+
+    def test_guest_interval_menu_rejects_less_than_30_minutes(self):
+        _, token = self.store.create_invite()
+        self.store.redeem(token, 456)
+        self.send(456, "/settings")
+        self.assertIn("30", self.bot.messages[-1][0])
+        telegram_menu._handle_update({"callback_query": {"id": "q", "from": {"id": 456}, "message": {"chat": {"id": 456, "type": "private"}}, "data": "set:CHECK_INTERVAL_SECONDS"}}, self.bot, self.store)
+        self.send(456, "29")
+        self.assertIn("30 minutes", self.bot.messages[-1][0])
+        self.assertNotIn("CHECK_INTERVAL_SECONDS", self.store.settings(456))
+        self.send(456, "60")
+        self.assertEqual(self.store.settings(456)["CHECK_INTERVAL_SECONDS"], 3600)
+
     def test_owner_can_remove_user_and_old_invite_cannot_be_reused(self):
         _, token = self.store.create_invite()
         self.assertTrue(self.store.redeem(token, 456, "Alice"))
